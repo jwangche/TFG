@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MIC/SIR — Análisis de Series Temporales</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d2e;
+    --surface2: #242740;
+    --accent: #6c8ef5;
+    --accent2: #f5a623;
+    --accent3: #5ce0a8;
+    --accent4: #f56c6c;
+    --text: #e8eaf0;
+    --muted: #8892aa;
+    --border: #2d3250;
+    --cp-color: #ff6b6b;
+    --forecast-color: #a78bfa;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  header { background: linear-gradient(135deg, #1a1d2e 0%, #242740 100%); border-bottom: 1px solid var(--border); padding: 24px 32px; }
+  header h1 { font-size: 1.6rem; font-weight: 700; background: linear-gradient(90deg, #6c8ef5, #a78bfa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+  .nav-tabs { display: flex; gap: 4px; padding: 16px 32px 0; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .nav-tab { padding: 10px 24px; border: none; background: none; color: var(--muted); font-size: 0.95rem; cursor: pointer; border-bottom: 2px solid transparent; transition: all .2s; border-radius: 6px 6px 0 0; font-weight: 500; }
+  .nav-tab:hover { color: var(--text); background: var(--surface2); }
+  .nav-tab.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--surface2); }
+
+  .tab-content { display: none; padding: 28px 32px; }
+  .tab-content.active { display: block; }
+
+  .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px; }
+  .control-group { display: flex; flex-direction: column; gap: 6px; }
+  .control-group label { font-size: 0.8rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .control-group select { background: var(--surface2); color: var(--text); border: 1px solid var(--border); padding: 8px 14px; border-radius: 6px; font-size: 0.9rem; cursor: pointer; min-width: 200px; }
+  .control-group select:focus { outline: none; border-color: var(--accent); }
+  .btn-view-all { padding: 8px 18px; background: linear-gradient(135deg, var(--accent), #8b5cf6); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; transition: opacity .2s; }
+  .btn-view-all:hover { opacity: 0.85; }
+
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .chart-grid.single { grid-template-columns: 1fr; }
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .chart-card h3 { font-size: 1rem; color: var(--text); margin-bottom: 4px; }
+  .chart-card .subtitle { font-size: 0.8rem; color: var(--muted); margin-bottom: 16px; }
+  .chart-wrap { position: relative; height: 260px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+  .stat-chip { background: var(--surface2); border-radius: 8px; padding: 10px 14px; border-left: 3px solid var(--accent); }
+  .stat-chip.trend-up { border-left-color: var(--accent4); }
+  .stat-chip.trend-down { border-left-color: var(--accent3); }
+  .stat-chip.trend-none { border-left-color: var(--muted); }
+  .stat-chip .label { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .stat-chip .value { font-size: 1.05rem; font-weight: 700; color: var(--text); margin-top: 2px; }
+  .stat-chip .sub { font-size: 0.75rem; color: var(--muted); }
+
+  .cp-badge { display: inline-flex; align-items: center; gap: 6px; background: rgba(255,107,107,0.15); border: 1px solid rgba(255,107,107,0.4); color: var(--cp-color); border-radius: 20px; padding: 3px 10px; font-size: 0.75rem; font-weight: 600; margin: 4px 4px 0 0; }
+
+  .overview-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  .overview-table th { background: var(--surface2); padding: 10px 12px; text-align: left; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; position: sticky; top: 0; z-index: 1; }
+  .overview-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .overview-table tr:hover td { background: var(--surface2); }
+  .overview-table .pct { font-weight: 700; }
+  .overview-table .high { color: #f87171; }
+  .overview-table .mid { color: #fb923c; }
+  .overview-table .low { color: #4ade80; }
+  .overview-table .na { color: var(--muted); }
+  .mk-sig { color: var(--accent2); font-weight: 700; }
+
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; overflow-x: auto; }
+
+  .section-title { font-size: 1.1rem; font-weight: 700; color: var(--text); margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .info-box { background: rgba(108,142,245,0.1); border: 1px solid rgba(108,142,245,0.3); border-radius: 8px; padding: 12px 16px; font-size: 0.82rem; color: var(--muted); margin-bottom: 20px; line-height: 1.6; }
+  .info-box strong { color: var(--accent); }
+
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-bottom: 12px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .legend-line { width: 20px; height: 2px; }
+  .legend-dash { width: 20px; height: 2px; border-top: 2px dashed; }
+
+  .all-charts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+  .no-data { color: var(--muted); font-style: italic; padding: 20px; text-align: center; }
+
+  @media (max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } .controls { flex-direction: column; } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>📊 MIC/SIR — Análisis de Series Temporales de Resistencia Antimicrobiana</h1>
+  <p>Análisis AR(1)/ARIMA · Mann-Kendall Trend Test · Change Point Detection (Binary Segmentation) · Datos 2017–2024</p>
+</header>
+
+<div class="nav-tabs">
+  <button class="nav-tab active" onclick="showTab('species-tab', this)">🐾 Por Especie Animal</button>
+  <button class="nav-tab" onclick="showTab('bacteria-tab', this)">🦠 Por Bacteria</button>
+  <button class="nav-tab" onclick="showTab('overview-species-tab', this)">📋 Resumen Especie</button>
+  <button class="nav-tab" onclick="showTab('overview-bacteria-tab', this)">📋 Resumen Bacteria</button>
+</div>
+
+<!-- TAB: Species -->
+<div id="species-tab" class="tab-content active">
+  <div class="controls">
+    <div class="control-group">
+      <label>Especie Animal</label>
+      <select id="sp-select" onchange="renderSpecies()">
+        <option value="Cat">Cat</option>
+        <option value="Dog">Dog</option>
+        <option value="Horse">Horse</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>Antibiótico</label>
+      <select id="ab-select" onchange="renderSpecies()">
+        <option value="ALL">— Todos —</option>
+      </select>
+    </div>
+  </div>
+  <div class="legend">
+    <span class="legend-item"><span class="legend-dot" style="background:#6c8ef5"></span> % Resistencia observada</span>
+    <span class="legend-item"><span class="legend-line" style="background:#a78bfa"></span> Forecast AR(1) 2025–2027</span>
+    <span class="legend-item"><span class="legend-line" style="background:#ff6b6b"></span> Change Point</span>
+  </div>
+  <div id="species-charts" class="chart-grid"></div>
+</div>
+
+<!-- TAB: Bacteria -->
+<div id="bacteria-tab" class="tab-content">
+  <div class="controls">
+    <div class="control-group">
+      <label>Bacteria</label>
+      <select id="bact-select" onchange="renderBacteria()">
+        <option value="Enterobacter cloacae group">Enterobacter cloacae group</option>
+        <option value="Escherichia coli">Escherichia coli</option>
+        <option value="Klebsiella pneumoniae">Klebsiella pneumoniae</option>
+        <option value="Klebsiella oxytoca">Klebsiella oxytoca</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>Antibiótico</label>
+      <select id="ab-bact-select" onchange="renderBacteria()">
+        <option value="ALL">— Todos —</option>
+      </select>
+    </div>
+  </div>
+  <div class="legend">
+    <span class="legend-item"><span class="legend-dot" style="background:#5ce0a8"></span> % Resistencia observada</span>
+    <span class="legend-item"><span class="legend-line" style="background:#a78bfa"></span> Forecast AR(1) 2025–2027</span>
+    <span class="legend-item"><span class="legend-line" style="background:#ff6b6b"></span> Change Point</span>
+  </div>
+  <div id="bacteria-charts" class="chart-grid"></div>
+</div>
+
+<!-- TAB: Overview Species -->
+<div id="overview-species-tab" class="tab-content">
+  <div class="section-title">Resumen por Especie Animal — Todos los antibióticos</div>
+  <div class="info-box">
+    <strong>Método:</strong> AR(1) con test Mann-Kendall para tendencia. Change points detectados con Binary Segmentation (threshold score &gt; 5). 
+    <strong>%R</strong> = (R + I) / Testeados × 100. <strong>MK p &lt; 0.05</strong> indica tendencia estadísticamente significativa.
+  </div>
+  <div class="table-wrap">
+    <table class="overview-table" id="overview-sp-table">
+      <thead><tr>
+        <th>Especie</th><th>Antibiótico</th><th>N obs</th>
+        <th>Último %R (2024)</th><th>Media %R</th>
+        <th>AR(1) φ</th><th>MK Tendencia</th><th>MK p-valor</th>
+        <th>Change Point</th><th>Forecast 2025</th>
+      </tr></thead>
+      <tbody id="overview-sp-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- TAB: Overview Bacteria -->
+<div id="overview-bacteria-tab" class="tab-content">
+  <div class="section-title">Resumen por Bacteria — Todos los antibióticos</div>
+  <div class="info-box">
+    <strong>Método:</strong> AR(1) con test Mann-Kendall para tendencia. Change points detectados con Binary Segmentation (threshold score &gt; 5). 
+    <strong>%R</strong> = (R + I) / Testeados × 100. <strong>MK p &lt; 0.05</strong> indica tendencia estadísticamente significativa.
+  </div>
+  <div class="table-wrap">
+    <table class="overview-table" id="overview-bact-table">
+      <thead><tr>
+        <th>Bacteria</th><th>Antibiótico</th><th>N obs</th>
+        <th>Último %R (2024)</th><th>Media %R</th>
+        <th>AR(1) φ</th><th>MK Tendencia</th><th>MK p-valor</th>
+        <th>Change Point</th><th>Forecast 2025</th>
+      </tr></thead>
+      <tbody id="overview-bact-body"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const DATA = {"species": {"Cat": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, 80.0, 33.33, 25.0, 50.0, 50.0, 33.33, 50.0, 33.33], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.1969, "intercept": 48.3302, "r2": 0.1163, "p_value": 0.454, "forecast": [41.77, 40.11, 40.43], "forecast_years": [2025, 2026, 2027], "mk_z": -0.371, "mk_p": 0.7105, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2019, "score": 24.58, "before_mean": 56.7, "after_mean": 40.3, "direction": "\u2193", "change": -16.4}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 12.5, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.1667, "intercept": 2.0833, "r2": 0.0278, "p_value": 0.721, "forecast": [2.08, 1.74, 1.79], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 6.25, "before_mean": 3.1, "after_mean": 0.0, "direction": "\u2193", "change": -3.1}]}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, 40.0, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0, 33.33], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3641, "intercept": 16.5851, "r2": 0.1489, "p_value": 0.3925, "forecast": [4.45, 14.96, 11.14], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 21.66, "before_mean": 10.0, "after_mean": 20.8, "direction": "\u2191", "change": 10.8}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, 20.0, 33.33, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.3736, "intercept": 1.9151, "r2": 0.1619, "p_value": 0.3708, "forecast": [1.92, 2.63, 2.9], "forecast_years": [2025, 2026, 2027], "mk_z": -1.237, "mk_p": 0.216, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2019, "score": 40.0, "before_mean": 26.7, "after_mean": 0.0, "direction": "\u2193", "change": -26.7}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 16.67, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.1667, "intercept": 2.7783, "r2": 0.0278, "p_value": 0.721, "forecast": [2.78, 2.32, 2.39], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 8.34, "before_mean": 0.0, "after_mean": 4.2, "direction": "\u2191", "change": 4.2}]}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, 20.0, 0.0, 0.0, 0.0, 66.67, 33.33, 50.0, 66.67], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.453, "intercept": 19.952, "r2": 0.1532, "p_value": 0.3852, "forecast": [50.15, 42.67, 39.28], "forecast_years": [2025, 2026, 2027], "mk_z": 1.608, "mk_p": 0.1078, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 98.34, "before_mean": 5.0, "after_mean": 54.2, "direction": "\u2191", "change": 49.2}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}}, "Dog": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, 64.71, 68.18, 76.47, 41.67, 50.0, 60.0, 42.86, 66.67], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.0876, "intercept": 63.0321, "r2": 0.0075, "p_value": 0.854, "forecast": [57.19, 58.02, 57.95], "forecast_years": [2025, 2026, 2027], "mk_z": -0.371, "mk_p": 0.7105, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 32.9, "before_mean": 69.8, "after_mean": 52.2, "direction": "\u2193", "change": -17.6}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 95.45, 100.0, 100.0, 90.0, 100.0, 85.71, 91.67], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.1655, "intercept": 110.557, "r2": 0.0287, "p_value": 0.7167, "forecast": [95.39, 94.77, 94.87], "forecast_years": [2025, 2026, 2027], "mk_z": -1.113, "mk_p": 0.2655, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 14.03, "before_mean": 98.9, "after_mean": 91.8, "direction": "\u2193", "change": -7.1}]}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 4.17, 10.0, 6.67, 7.14, 41.67], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 1.7338, "intercept": 3.0196, "r2": 0.2417, "p_value": 0.2624, "forecast": [75.27, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 2.474, "mk_p": 0.0133, "mk_trend": "\u2191 increasing", "n_obs": 8}, "change_points": [{"year": 2021, "score": 30.66, "before_mean": 1.0, "after_mean": 16.4, "direction": "\u2191", "change": 15.4}]}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, 29.41, 13.64, 11.76, 25.0, 60.0, 0.0, 14.29, 25.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.2617, "intercept": 27.1448, "r2": 0.07, "p_value": 0.5664, "forecast": [20.6, 21.75, 21.45], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 27.87, "before_mean": 28.0, "after_mean": 13.1, "direction": "\u2193", "change": -14.9}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, 17.65, 9.09, 5.88, 4.17, 0.0, 6.67, 7.14, 25.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.2596, "intercept": 6.4023, "r2": 0.0316, "p_value": 0.7031, "forecast": [12.89, 9.75, 8.93], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 10.46, "before_mean": 7.4, "after_mean": 12.9, "direction": "\u2191", "change": 5.5}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, 5.88, 4.55, 0.0, 12.5, 20.0, 6.67, 7.14, 41.67], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0214, "intercept": 13.0454, "r2": 0.0001, "p_value": 0.9834, "forecast": [13.94, 13.34, 13.33], "forecast_years": [2025, 2026, 2027], "mk_z": 1.608, "mk_p": 0.1078, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 26.47, "before_mean": 3.5, "after_mean": 17.6, "direction": "\u2191", "change": 14.1}]}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, 52.94, 50.0, 47.06, 54.17, 70.0, 40.0, 21.43, 66.67], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.2428, "intercept": 61.5444, "r2": 0.0481, "p_value": 0.6367, "forecast": [45.36, 50.53, 49.28], "forecast_years": [2025, 2026, 2027], "mk_z": -0.124, "mk_p": 0.9015, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 22.75, "before_mean": 54.8, "after_mean": 42.7, "direction": "\u2193", "change": -12.1}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}}, "Horse": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, 58.06, 59.09, 92.86, 87.5, 66.67, 82.61, 78.57, 68.18], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0375, "intercept": 73.6793, "r2": 0.0018, "p_value": 0.9278, "forecast": [76.24, 76.54, 76.55], "forecast_years": [2025, 2026, 2027], "mk_z": 0.371, "mk_p": 0.7105, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2019, "score": 31.24, "before_mean": 58.6, "after_mean": 79.4, "direction": "\u2191", "change": 20.8}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 86.36], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 98.295, "r2": 0.0, "p_value": 1.0, "forecast": [98.3, 98.3, 98.3], "forecast_years": [2025, 2026, 2027], "mk_z": -0.742, "mk_p": 0.4579, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 8.53, "before_mean": 100.0, "after_mean": 95.5, "direction": "\u2193", "change": -4.5}]}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, 87.1, 90.91, 92.86, 100.0, 91.67, 91.3, 75.0, 86.36], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.2371, "intercept": 68.4247, "r2": 0.0555, "p_value": 0.611, "forecast": [88.9, 89.51, 89.65], "forecast_years": [2025, 2026, 2027], "mk_z": -0.619, "mk_p": 0.5362, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 15.54, "before_mean": 92.5, "after_mean": 84.2, "direction": "\u2193", "change": -8.3}]}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 9.09, 0.0, 0.0, 4.17, 4.35, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3505, "intercept": 3.3975, "r2": 0.1229, "p_value": 0.4408, "forecast": [3.4, 2.21, 2.62], "forecast_years": [2025, 2026, 2027], "mk_z": -0.124, "mk_p": 0.9015, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 95.45, 85.71, 95.83, 62.5, 100.0, 100.0, 77.27], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3897, "intercept": 123.7072, "r2": 0.1454, "p_value": 0.3987, "forecast": [93.6, 87.24, 89.71], "forecast_years": [2025, 2026, 2027], "mk_z": -0.247, "mk_p": 0.8046, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 18.61, "before_mean": 94.2, "after_mean": 84.9, "direction": "\u2193", "change": -9.3}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, 16.13, 13.64, 7.14, 45.83, 12.5, 26.09, 46.43, 31.82], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.1045, "intercept": 28.7127, "r2": 0.0112, "p_value": 0.8215, "forecast": [25.39, 26.06, 25.99], "forecast_years": [2025, 2026, 2027], "mk_z": 1.113, "mk_p": 0.2655, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 37.93, "before_mean": 12.3, "after_mean": 32.5, "direction": "\u2191", "change": 20.2}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, 3.23, 22.73, 14.29, 25.0, 12.5, 47.83, 28.57, 36.36], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.0434, "intercept": 27.7097, "r2": 0.0025, "p_value": 0.9151, "forecast": [26.13, 26.58, 26.56], "forecast_years": [2025, 2026, 2027], "mk_z": 1.856, "mk_p": 0.0635, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 41.32, "before_mean": 15.6, "after_mean": 37.6, "direction": "\u2191", "change": 22.0}]}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, 96.77, 95.45, 92.86, 79.17, 58.33, 100.0, 85.71, 86.36], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.063, "intercept": 90.8886, "r2": 0.0044, "p_value": 0.8881, "forecast": [85.45, 85.5, 85.5], "forecast_years": [2025, 2026, 2027], "mk_z": -0.866, "mk_p": 0.3865, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 24.59, "before_mean": 95.0, "after_mean": 81.9, "direction": "\u2193", "change": -13.1}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}}}, "bacteria": {"Citrobacter sp.": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, null, null, 100.0, 100.0, 100.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, null, null, 100.0, 100.0, 100.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, null, null, 100.0, 100.0, 100.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, null, null, 0.0, 0.0, 0.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, null, null, 100.0, 100.0, 100.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, null, null, 0.0, 100.0, 0.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.5, "intercept": 50.0, "r2": 0.25, "p_value": 0.6667, "forecast": [50.0, 25.0, 37.5], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, null, null, 100.0, 0.0, 0.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.5, "intercept": 50.0, "r2": 0.25, "p_value": 0.6667, "forecast": [50.0, 25.0, 37.5], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, null, null, 100.0, 100.0, 100.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, null, null, 100.0, 100.0, 100.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, null, null, 0.0, 0.0, 0.0, null], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}}, "Enterobacter aerogenes": {}, "Enterobacter amnigenus": {}, "Enterobacter cloacae group": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 94.44, 92.31], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 1.2164, "intercept": -22.5694, "r2": 0.6035, "p_value": 0.0399, "forecast": [89.72, 86.57, 82.73], "forecast_years": [2025, 2026, 2027], "mk_z": -1.485, "mk_p": 0.1376, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 8.28, "before_mean": 100.0, "after_mean": 95.6, "direction": "\u2193", "change": -4.4}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 92.31], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 99.0387, "r2": 0.0, "p_value": 1.0, "forecast": [99.04, 99.04, 99.04], "forecast_years": [2025, 2026, 2027], "mk_z": -0.742, "mk_p": 0.4579, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 92.86, 100.0, 77.78, 92.31], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0367, "intercept": 91.1906, "r2": 0.0014, "p_value": 0.9367, "forecast": [94.58, 94.66, 94.67], "forecast_years": [2025, 2026, 2027], "mk_z": -1.608, "mk_p": 0.1078, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 18.53, "before_mean": 100.0, "after_mean": 90.7, "direction": "\u2193", "change": -9.3}]}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 11.11, 0.0, 4.76, 7.14, 5.56, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3854, "intercept": 5.6543, "r2": 0.1485, "p_value": 0.3932, "forecast": [5.65, 3.48, 4.32], "forecast_years": [2025, 2026, 2027], "mk_z": -0.371, "mk_p": 0.7105, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 5.15, "before_mean": 4.6, "after_mean": 1.9, "direction": "\u2193", "change": -2.7}]}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 90.48, 57.14, 100.0, 100.0, 92.31], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.027, "intercept": 93.9169, "r2": 0.0008, "p_value": 0.9532, "forecast": [91.42, 91.45, 91.45], "forecast_years": [2025, 2026, 2027], "mk_z": -0.619, "mk_p": 0.5362, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 22.53, "before_mean": 100.0, "after_mean": 88.0, "direction": "\u2193", "change": -12.0}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, 9.09, 0.0, 33.33, 42.86, 21.43, 22.22, 55.56, 53.85], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.4563, "intercept": 20.723, "r2": 0.1932, "p_value": 0.3237, "forecast": [45.3, 41.39, 39.61], "forecast_years": [2025, 2026, 2027], "mk_z": 1.856, "mk_p": 0.0635, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2019, "score": 50.5, "before_mean": 4.5, "after_mean": 38.2, "direction": "\u2191", "change": 33.7}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, 18.18, 55.56, 66.67, 33.33, 7.14, 61.11, 38.89, 61.54], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.2099, "intercept": 54.7425, "r2": 0.0488, "p_value": 0.634, "forecast": [41.83, 45.96, 45.09], "forecast_years": [2025, 2026, 2027], "mk_z": 0.619, "mk_p": 0.5362, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 33.13, "before_mean": 36.2, "after_mean": 53.8, "direction": "\u2191", "change": 17.6}]}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 66.67, 50.0, 100.0, 88.89, 92.31], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.152, "intercept": 72.2569, "r2": 0.0247, "p_value": 0.7365, "forecast": [86.29, 85.38, 85.24], "forecast_years": [2025, 2026, 2027], "mk_z": -0.866, "mk_p": 0.3865, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 38.3, "before_mean": 100.0, "after_mean": 79.6, "direction": "\u2193", "change": -20.4}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}}, "Enterobacter sp.": {}, "Escherichia coli": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, 56.41, 48.57, 76.92, 40.0, 38.89, 50.0, 33.33, 50.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.1709, "intercept": 56.647, "r2": 0.0306, "p_value": 0.7075, "forecast": [48.1, 48.43, 48.37], "forecast_years": [2025, 2026, 2027], "mk_z": -0.99, "mk_p": 0.3223, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2020, "score": 34.1, "before_mean": 60.6, "after_mean": 42.4, "direction": "\u2193", "change": -18.2}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 92.86], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 99.1075, "r2": 0.0, "p_value": 1.0, "forecast": [99.11, 99.11, 99.11], "forecast_years": [2025, 2026, 2027], "mk_z": -0.742, "mk_p": 0.4579, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, 94.87, 91.43, 100.0, 100.0, 94.44, 94.44, 76.19, 92.86], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0652, "intercept": 86.7011, "r2": 0.0043, "p_value": 0.889, "forecast": [92.75, 92.75, 92.75], "forecast_years": [2025, 2026, 2027], "mk_z": -1.113, "mk_p": 0.2655, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 15.6, "before_mean": 96.1, "after_mean": 87.8, "direction": "\u2193", "change": -8.3}]}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 2.86, 0.0, 0.0, 5.56, 0.0, 4.76, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.6719, "intercept": 3.1479, "r2": 0.4514, "p_value": 0.0983, "forecast": [3.15, 1.03, 2.45], "forecast_years": [2025, 2026, 2027], "mk_z": 0.124, "mk_p": 0.9015, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, 61.54, 34.29, 23.08, 23.33, 66.67, 11.11, 33.33, 21.43], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3518, "intercept": 43.1959, "r2": 0.1665, "p_value": 0.3635, "forecast": [35.66, 30.65, 32.41], "forecast_years": [2025, 2026, 2027], "mk_z": -1.113, "mk_p": 0.2655, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 37.17, "before_mean": 41.8, "after_mean": 22.0, "direction": "\u2193", "change": -19.8}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, 17.95, 17.14, 0.0, 10.0, 0.0, 0.0, 19.05, 7.14], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.0916, "intercept": 8.4576, "r2": 0.0103, "p_value": 0.8289, "forecast": [7.8, 7.74, 7.75], "forecast_years": [2025, 2026, 2027], "mk_z": -0.495, "mk_p": 0.6207, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2019, "score": 17.27, "before_mean": 17.5, "after_mean": 6.0, "direction": "\u2193", "change": -11.5}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 2.86, 0.0, 0.0, 22.22, 0.0, 4.76, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3201, "intercept": 5.6275, "r2": 0.1025, "p_value": 0.484, "forecast": [5.63, 3.83, 4.4], "forecast_years": [2025, 2026, 2027], "mk_z": 0.124, "mk_p": 0.9015, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2021, "score": 12.06, "before_mean": 0.7, "after_mean": 6.7, "direction": "\u2191", "change": 6.0}]}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, 66.67, 57.14, 50.0, 46.67, 72.22, 38.89, 42.86, 64.29], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3269, "intercept": 70.6394, "r2": 0.114, "p_value": 0.4589, "forecast": [49.62, 54.42, 52.85], "forecast_years": [2025, 2026, 2027], "mk_z": -0.866, "mk_p": 0.3865, "mk_trend": "no trend", "n_obs": 8}, "change_points": [{"year": 2022, "score": 18.49, "before_mean": 58.5, "after_mean": 48.7, "direction": "\u2193", "change": -9.8}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 8}, "change_points": []}}, "Escherichia hermannii": {}, "Escherichia sp.": {}, "Klebsiella oxytoca": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, null, 50.0, 0.0, 0.0, 0.0, 100.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.4286, "intercept": 35.7143, "r2": 0.1837, "p_value": 0.3965, "forecast": [35.71, 20.41, 26.97], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 35.71, "before_mean": 12.5, "after_mean": 33.3, "direction": "\u2191", "change": 20.8}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, null, 100.0, 100.0, 100.0, 100.0, 100.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 85.7143, "r2": 0.0, "p_value": 1.0, "forecast": [85.71, 85.71, 85.71], "forecast_years": [2025, 2026, 2027], "mk_z": -0.751, "mk_p": 0.4527, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 57.14, "before_mean": 100.0, "after_mean": 66.7, "direction": "\u2193", "change": -33.3}]}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, 33.33, null, 100.0, 100.0, 100.0, 50.0, 100.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.6237, "intercept": 125.2452, "r2": 0.2079, "p_value": 0.3634, "forecast": [100, 62.87, 86.03], "forecast_years": [2025, 2026, 2027], "mk_z": -0.3, "mk_p": 0.7639, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 57.14, "before_mean": 83.3, "after_mean": 50.0, "direction": "\u2193", "change": -33.3}]}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, null, 50.0, 100.0, 100.0, 100.0, 100.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.6, "intercept": 130.0, "r2": 0.0857, "p_value": 0.5734, "forecast": [100, 70.0, 88.0], "forecast_years": [2025, 2026, 2027], "mk_z": -0.3, "mk_p": 0.7639, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 35.71, "before_mean": 87.5, "after_mean": 66.7, "direction": "\u2193", "change": -20.8}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, 33.33, null, 0.0, 0.0, 0.0, 50.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.283, "intercept": 12.264, "r2": 0.0943, "p_value": 0.5538, "forecast": [12.26, 8.79, 9.78], "forecast_years": [2025, 2026, 2027], "mk_z": -0.3, "mk_p": 0.7639, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 14.29, "before_mean": 8.3, "after_mean": 16.7, "direction": "\u2191", "change": 8.4}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, 100.0, null, 50.0, 100.0, 100.0, 100.0, 100.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.6, "intercept": 130.0, "r2": 0.0857, "p_value": 0.5734, "forecast": [100, 70.0, 88.0], "forecast_years": [2025, 2026, 2027], "mk_z": -0.3, "mk_p": 0.7639, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 35.71, "before_mean": 87.5, "after_mean": 66.7, "direction": "\u2193", "change": -20.8}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, 0.0, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}}, "Klebsiella pneumoniae": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, 66.67, 66.67, 100.0, 100.0, 100.0, 50.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.125, "intercept": 91.6713, "r2": 0.0094, "p_value": 0.8547, "forecast": [85.42, 80.99, 81.54], "forecast_years": [2025, 2026, 2027], "mk_z": -0.15, "mk_p": 0.8806, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2021, "score": 16.66, "before_mean": 77.8, "after_mean": 87.5, "direction": "\u2191", "change": 9.7}]}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 33.33, 0.0, 0.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.3824, "intercept": 34.3135, "r2": 0.1462, "p_value": 0.4544, "forecast": [72.55, 62.05, 58.04], "forecast_years": [2025, 2026, 2027], "mk_z": -0.15, "mk_p": 0.8806, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2020, "score": 76.19, "before_mean": 100.0, "after_mean": 46.7, "direction": "\u2193", "change": -53.3}]}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, 33.33, 0.0, 0.0, 100.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.3636, "intercept": 30.3019, "r2": 0.1322, "p_value": 0.4786, "forecast": [30.3, 19.28, 23.29], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2022, "score": 42.86, "before_mean": 8.3, "after_mean": 33.3, "direction": "\u2191", "change": 25.0}]}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, 0.0, 66.67, 0.0, 0.0, 33.33, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.4285, "intercept": 23.8091, "r2": 0.1837, "p_value": 0.3965, "forecast": [23.81, 13.61, 17.98], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2020, "score": 28.57, "before_mean": 0.0, "after_mean": 20.0, "direction": "\u2191", "change": 20.0}]}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 66.67, 100.0, 100.0, 33.33, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.4285, "intercept": 119.0456, "r2": 0.1837, "p_value": 0.3965, "forecast": [76.19, 86.39, 82.02], "forecast_years": [2025, 2026, 2027], "mk_z": -0.3, "mk_p": 0.7639, "mk_trend": "no trend", "n_obs": 7}, "change_points": [{"year": 2020, "score": 28.57, "before_mean": 100.0, "after_mean": 80.0, "direction": "\u2193", "change": -20.0}]}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 7}, "change_points": []}}, "Klebsiella sp.": {}, "Leclercia adecarboxylata": {}, "Morganella morganii": {}, "Pantoea agglomerans": {}, "Proteus mirabilis": {"Amcl": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 0.0, 100.0, 0.0, null, 60.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.8, "intercept": 80.0, "r2": 0.8421, "p_value": 0.2601, "forecast": [32.0, 54.4, 36.48], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Amp": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, null, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Ctx": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, null, 80.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 95.0, "r2": 0.0, "p_value": 1.0, "forecast": [95.0, 95.0, 95.0], "forecast_years": [2025, 2026, 2027], "mk_z": -0.679, "mk_p": 0.4969, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Col": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 100.0, 0.0, 100.0, null, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": -0.5, "intercept": 100.0, "r2": 0.25, "p_value": 0.6667, "forecast": [50.0, 75.0, 62.5], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Gen": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 0.0, null, 40.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.1, "intercept": 40.0, "r2": 0.0132, "p_value": 0.9268, "forecast": [44.0, 44.4, 44.44], "forecast_years": [2025, 2026, 2027], "mk_z": -0.679, "mk_p": 0.4969, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Neo": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, null, 40.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 10.0, "r2": 0.0, "p_value": 1.0, "forecast": [10.0, 10.0, 10.0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.679, "mk_p": 0.4969, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Nit": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 0.0, 0.0, 100.0, null, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.5, "intercept": 50.0, "r2": 0.25, "p_value": 0.6667, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 1.019, "mk_p": 0.3082, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Tet": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, null, 100.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 100.0, "r2": 0.0, "p_value": 1.0, "forecast": [100, 100, 100], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Tsu": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 100.0, 100.0, 100.0, null, 80.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 95.0, "r2": 0.0, "p_value": 1.0, "forecast": [95.0, 95.0, 95.0], "forecast_years": [2025, 2026, 2027], "mk_z": -0.679, "mk_p": 0.4969, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}, "Mer": {"ts": [null, null, null, null, null, null, null, null, null, null, null, null, 0.0, 0.0, 0.0, null, 0.0], "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024], "arima": {"phi": 0.0, "intercept": 0.0, "r2": 0.0, "p_value": 1.0, "forecast": [0, 0, 0], "forecast_years": [2025, 2026, 2027], "mk_z": 0.0, "mk_p": 1.0, "mk_trend": "no trend", "n_obs": 4}, "change_points": []}}, "Serratia odorifera": {}}, "species_list": ["Cat", "Dog", "Horse"], "bacteria_list": ["Citrobacter sp.", "Enterobacter aerogenes", "Enterobacter amnigenus", "Enterobacter cloacae group", "Enterobacter sp.", "Escherichia coli", "Escherichia hermannii", "Escherichia sp.", "Klebsiella oxytoca", "Klebsiella pneumoniae", "Klebsiella sp.", "Leclercia adecarboxylata", "Morganella morganii", "Pantoea agglomerans", "Proteus mirabilis", "Serratia odorifera"], "antibiotics": ["Amcl", "Amp", "Ctx", "Col", "Enr", "Gen", "Neo", "Nit", "Str", "Tet", "Tsu", "Mer"], "antibiotic_full": {"Amcl": "Amoxicillin-Clavulanate", "Amp": "Ampicillin", "Ctx": "Cefotaxime", "Col": "Colistin", "Enr": "Enrofloxacin", "Gen": "Gentamicin", "Neo": "Neomycin", "Nit": "Nitrofurantoin", "Str": "Streptomycin", "Tet": "Tetracycline", "Tsu": "Trimethoprim-Sulfa", "Mer": "Meropenem"}, "years": [2008, 2009, 2010, 2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024]};
+
+const SPECIES_COLORS = { Cat: '#6c8ef5', Dog: '#f5a623', Horse: '#5ce0a8' };
+const BACT_COLORS = ['#5ce0a8','#6c8ef5','#f5a623','#f56c6c','#a78bfa','#fb923c','#34d399','#60a5fa'];
+
+let spCharts = {};
+let bactCharts = {};
+
+function showTab(id, btn) {
+  document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  btn.classList.add('active');
+}
+
+// Init selects
+function initSelects() {
+  const abSp = document.getElementById('ab-select');
+  const abBact = document.getElementById('ab-bact-select');
+  DATA.antibiotics.forEach(ab => {
+    abSp.innerHTML += `<option value="${ab}">${ab} — ${DATA.antibiotic_full[ab]||ab}</option>`;
+    abBact.innerHTML += `<option value="${ab}">${ab} — ${DATA.antibiotic_full[ab]||ab}</option>`;
+  });
+  const bactSel = document.getElementById('bact-select');
+  bactSel.innerHTML = '';
+  DATA.bacteria_list.filter(b => DATA.bacteria[b] && Object.keys(DATA.bacteria[b]).length > 0).forEach(b => {
+    bactSel.innerHTML += `<option value="${b}">${b}</option>`;
+  });
+}
+
+function makeChartData(tsData, color, isBact) {
+  const { ts, years, arima, change_points } = tsData;
+  const labels = [...years.map(String)];
+  const values = ts.map(v => v === null ? null : v);
+
+  // Forecast extension
+  const forecastVals = new Array(years.length).fill(null);
+  if (arima) {
+    forecastVals[years.length - 1] = values[years.length - 1]; // connect from last
+    arima.forecast_years.forEach((fy, i) => {
+      labels.push(String(fy));
+      values.push(null);
+      forecastVals.push(arima.forecast[i]);
+    });
+  }
+
+  const datasets = [
+    {
+      label: '%R observado',
+      data: values,
+      borderColor: color,
+      backgroundColor: color + '22',
+      borderWidth: 2.5,
+      pointRadius: values.map(v => v !== null ? 5 : 0),
+      pointHoverRadius: 7,
+      tension: 0.3,
+      fill: true,
+      spanGaps: false,
+    }
+  ];
+
+  if (arima) {
+    datasets.push({
+      label: 'Forecast AR(1)',
+      data: forecastVals,
+      borderColor: '#a78bfa',
+      borderDash: [6, 4],
+      borderWidth: 2,
+      pointRadius: forecastVals.map(v => v !== null && labels[forecastVals.indexOf(v)] > '2024' ? 5 : 0),
+      pointBackgroundColor: '#a78bfa',
+      tension: 0.2,
+      fill: false,
+    });
+  }
+
+  // Change point annotations
+  const annotations = {};
+  (change_points || []).forEach((cp, i) => {
+    const idx = labels.indexOf(String(cp.year));
+    if (idx >= 0) {
+      annotations['cp' + i] = {
+        type: 'line',
+        xMin: idx,
+        xMax: idx,
+        borderColor: '#ff6b6b',
+        borderWidth: 2,
+        borderDash: [5, 3],
+        label: {
+          content: `CP ${cp.year}: ${cp.direction}${Math.abs(cp.change).toFixed(0)}%`,
+          display: true,
+          position: 'end',
+          color: '#ff6b6b',
+          font: { size: 10, weight: 'bold' },
+          backgroundColor: 'rgba(255,107,107,0.15)',
+          padding: 3,
+          borderRadius: 3
+        }
+      };
+    }
+  });
+
+  return { labels, datasets, annotations };
+}
+
+function destroyCharts(chartMap) {
+  Object.values(chartMap).forEach(c => { try { c.destroy(); } catch(e) {} });
+  return {};
+}
+
+function renderSingleChart(containerId, key, tsData, color, title, subtitle) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-card';
+  wrap.innerHTML = `
+    <h3>${title}</h3>
+    <div class="subtitle">${subtitle}</div>
+    <div class="chart-wrap"><canvas id="${key}"></canvas></div>
+    <div class="stats-grid" id="${key}-stats"></div>
+  `;
+  document.getElementById(containerId).appendChild(wrap);
+
+  const cd = makeChartData(tsData, color, true);
+  const ctx = document.getElementById(key).getContext('2d');
+
+  const chart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: cd.labels, datasets: cd.datasets },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => ctx.raw !== null ? `${ctx.dataset.label}: ${ctx.raw.toFixed(1)}%` : null
+          }
+        }
+      },
+      scales: {
+        x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#8892aa', font: { size: 10 } } },
+        y: { min: 0, max: 100, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#8892aa', font: { size: 10 }, callback: v => v + '%' } }
+      }
+    }
+  });
+
+  // Stats
+  if (tsData.arima) {
+    const a = tsData.arima;
+    const mkClass = a.mk_p < 0.05 ? (a.mk_z > 0 ? 'trend-up' : 'trend-down') : 'trend-none';
+    const statsEl = document.getElementById(key + '-stats');
+    statsEl.innerHTML = `
+      <div class="stat-chip"><div class="label">AR(1) φ</div><div class="value">${a.phi}</div><div class="sub">Autocorr. lag-1</div></div>
+      <div class="stat-chip ${mkClass}"><div class="label">Mann-Kendall</div><div class="value">${a.mk_trend}</div><div class="sub">p = ${a.mk_p}</div></div>
+      <div class="stat-chip"><div class="label">Forecast 2025</div><div class="value">${a.forecast[0].toFixed(1)}%</div><div class="sub">AR(1)</div></div>
+      <div class="stat-chip"><div class="label">R² modelo</div><div class="value">${(a.r2*100).toFixed(1)}%</div><div class="sub">Bondad ajuste</div></div>
+    `;
+    if (tsData.change_points && tsData.change_points.length > 0) {
+      const cpDiv = document.createElement('div');
+      cpDiv.style.marginTop = '8px';
+      cpDiv.style.gridColumn = '1/-1';
+      tsData.change_points.forEach(cp => {
+        cpDiv.innerHTML += `<span class="cp-badge">⚡ Change Point ${cp.year}: ${cp.direction}${Math.abs(cp.change).toFixed(1)}% (${cp.before_mean}% → ${cp.after_mean}%)</span>`;
+      });
+      statsEl.appendChild(cpDiv);
+    }
+  }
+
+  return chart;
+}
+
+function renderSpecies() {
+  spCharts = destroyCharts(spCharts);
+  const sp = document.getElementById('sp-select').value;
+  const ab = document.getElementById('ab-select').value;
+  const container = document.getElementById('species-charts');
+  container.innerHTML = '';
+
+  const color = SPECIES_COLORS[sp] || '#6c8ef5';
+  const spData = DATA.species[sp] || {};
+
+  if (ab === 'ALL') {
+    container.className = 'chart-grid all-charts-grid';
+    DATA.antibiotics.forEach(a => {
+      if (!spData[a]) return;
+      const key = `sp-${sp}-${a}`.replace(/\s/g,'_');
+      const chart = renderSingleChart('species-charts', key, spData[a], color,
+        `${a} — ${DATA.antibiotic_full[a]||a}`,
+        `${sp} · AR(1) + Mann-Kendall`);
+      spCharts[key] = chart;
+    });
+  } else {
+    container.className = 'chart-grid single';
+    if (!spData[ab]) {
+      container.innerHTML = '<div class="no-data">Sin datos suficientes para esta combinación.</div>';
+      return;
+    }
+    const key = `sp-${sp}-${ab}`.replace(/\s/g,'_');
+    const chart = renderSingleChart('species-charts', key, spData[ab], color,
+      `${sp} — ${ab} (${DATA.antibiotic_full[ab]||ab})`,
+      `Serie temporal 2017–2024 · AR(1) · Mann-Kendall · Change Point Detection`);
+    spCharts[key] = chart;
+  }
+}
+
+function renderBacteria() {
+  bactCharts = destroyCharts(bactCharts);
+  const bact = document.getElementById('bact-select').value;
+  const ab = document.getElementById('ab-bact-select').value;
+  const container = document.getElementById('bacteria-charts');
+  container.innerHTML = '';
+
+  const bIdx = DATA.bacteria_list.filter(b => DATA.bacteria[b] && Object.keys(DATA.bacteria[b]).length > 0).indexOf(bact);
+  const color = BACT_COLORS[bIdx % BACT_COLORS.length];
+  const bData = DATA.bacteria[bact] || {};
+
+  if (ab === 'ALL') {
+    container.className = 'chart-grid all-charts-grid';
+    DATA.antibiotics.forEach(a => {
+      if (!bData[a]) return;
+      const key = `bact-${bact}-${a}`.replace(/[\s.]/g,'_');
+      const chart = renderSingleChart('bacteria-charts', key, bData[a], color,
+        `${a} — ${DATA.antibiotic_full[a]||a}`,
+        `${bact} · AR(1) + Mann-Kendall`);
+      bactCharts[key] = chart;
+    });
+  } else {
+    container.className = 'chart-grid single';
+    if (!bData[ab]) {
+      container.innerHTML = '<div class="no-data">Sin datos suficientes para esta combinación.</div>';
+      return;
+    }
+    const key = `bact-${bact}-${ab}`.replace(/[\s.]/g,'_');
+    const chart = renderSingleChart('bacteria-charts', key, bData[ab], color,
+      `${bact} — ${ab} (${DATA.antibiotic_full[ab]||ab})`,
+      `Serie temporal · AR(1) · Mann-Kendall · Change Point Detection`);
+    bactCharts[key] = chart;
+  }
+}
+
+function colorPct(v) {
+  if (v === null || v === undefined) return '<span class="na">—</span>';
+  const cls = v >= 70 ? 'high' : v >= 30 ? 'mid' : 'low';
+  return `<span class="pct ${cls}">${v.toFixed(1)}%</span>`;
+}
+
+function buildOverviewTable(bodyId, dataObj, entityKey) {
+  const tbody = document.getElementById(bodyId);
+  tbody.innerHTML = '';
+  const entities = Object.keys(dataObj);
+  
+  entities.forEach(entity => {
+    const eData = dataObj[entity];
+    DATA.antibiotics.forEach(ab => {
+      if (!eData[ab]) return;
+      const d = eData[ab];
+      const a = d.arima;
+      if (!a) return;
+      const vals = d.ts.filter(v => v !== null);
+      const mean = vals.length ? vals.reduce((s,v) => s+v, 0)/vals.length : null;
+      const last = d.ts[d.ts.length - 1];
+      const mkClass = a.mk_p < 0.05 ? 'mk-sig' : '';
+      const cpTxt = (d.change_points||[]).map(cp => `${cp.year} ${cp.direction}${Math.abs(cp.change).toFixed(0)}%`).join(', ') || '—';
+      
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${entity}</td>
+        <td><strong>${ab}</strong> <span style="color:var(--muted);font-size:.8em">${DATA.antibiotic_full[ab]||''}</span></td>
+        <td>${a.n_obs}</td>
+        <td>${colorPct(last)}</td>
+        <td>${mean !== null ? mean.toFixed(1)+'%' : '—'}</td>
+        <td>${a.phi > 0 ? '+' : ''}${a.phi}</td>
+        <td class="${mkClass}">${a.mk_trend}</td>
+        <td class="${mkClass}">${a.mk_p}</td>
+        <td style="color:${d.change_points&&d.change_points.length?'var(--cp-color)':'var(--muted)'}">${cpTxt}</td>
+        <td>${colorPct(a.forecast[0])}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  });
+}
+
+// Init
+initSelects();
+renderSpecies();
+renderBacteria();
+buildOverviewTable('overview-sp-body', DATA.species, 'species');
+buildOverviewTable('overview-bact-body', DATA.bacteria, 'bacteria');
+</script>
+
+</body>
+</html>

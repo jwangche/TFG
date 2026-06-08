@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MDR Temporal Trend Analysis 2017–2024</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh}
+  .header{background:linear-gradient(135deg,#1e3a5f,#243357);padding:28px 40px;border-bottom:2px solid #4F86C6}
+  .header h1{font-size:1.8rem;font-weight:700;color:#fff;letter-spacing:.04em}
+  .header p{color:#94a3b8;margin-top:6px;font-size:.9rem}
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:24px 40px;background:#0f172a}
+  .kpi{background:#1e293b;border-radius:12px;padding:20px;border-top:3px solid var(--accent)}
+  .kpi .label{font-size:.72rem;color:#94a3b8;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+  .kpi .value{font-size:2rem;font-weight:800;color:var(--accent)}
+  .kpi .sub{font-size:.75rem;color:#64748b;margin-top:4px}
+  .tabs{display:flex;gap:0;padding:0 40px;background:#0f172a;border-bottom:1px solid #1e293b}
+  .tab{padding:12px 24px;cursor:pointer;font-size:.85rem;color:#64748b;border-bottom:2px solid transparent;transition:all .2s}
+  .tab.active{color:#4F86C6;border-bottom-color:#4F86C6;font-weight:600}
+  .tab:hover{color:#94a3b8}
+  .panel{display:none;padding:32px 40px;background:#0f172a}
+  .panel.active{display:block}
+  .chart-wrap{background:#1e293b;border-radius:14px;padding:28px;margin-bottom:24px;border:1px solid #243357}
+  .chart-wrap h2{font-size:1rem;font-weight:600;color:#c7d7f0;margin-bottom:20px}
+  .chart-wrap p.desc{font-size:.82rem;color:#64748b;margin-top:12px;line-height:1.6}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+  .stat-table{width:100%;border-collapse:collapse;margin-top:8px}
+  .stat-table th{background:#243357;color:#94a3b8;font-size:.78rem;text-transform:uppercase;
+    letter-spacing:.06em;padding:10px 14px;text-align:left}
+  .stat-table td{padding:10px 14px;font-size:.85rem;border-bottom:1px solid #1e293b}
+  .stat-table tr:nth-child(even) td{background:#192234}
+  .badge{display:inline-block;padding:3px 10px;border-radius:20px;font-size:.72rem;font-weight:600}
+  .badge.ok{background:#1a3a2a;color:#5BAD6F}
+  .badge.warn{background:#3a2a10;color:#f0a500}
+  .badge.sig{background:#1a2a3a;color:#4F86C6}
+  .interp-box{background:#1a2233;border-left:3px solid var(--accent,#4F86C6);
+    border-radius:8px;padding:16px;margin-top:14px;font-size:.83rem;line-height:1.7;color:#94a3b8}
+  .interp-box strong{color:#c7d7f0}
+  canvas{max-height:320px}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>MDR Temporal Trend Analysis · 2017–2024</h1>
+  <p>E. coli &amp; related Enterobacteriaceae · All animal species · Classifiable isolates only (MDR + non-MDR)</p>
+</div>
+
+<div class="kpis">
+  <div class="kpi" style="--accent:#4F86C6"><div class="label">Mean %MDR</div><div class="value">73.2%</div><div class="sub">2017–2024 average</div></div>
+  <div class="kpi" style="--accent:#5BAD6F"><div class="label">Sen's Slope</div><div class="value">+1.35%/yr</div><div class="sub">Non-significant (p=0.27)</div></div>
+  <div class="kpi" style="--accent:#E8734A"><div class="label">Joinpoint</div><div class="value">2019</div><div class="sub">Trend reversal year</div></div>
+  <div class="kpi" style="--accent:#C94F6D"><div class="label">AR(1) → 2025</div><div class="value">74.1%</div><div class="sub">95% CI [63.9%, 77.4%]</div></div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="showTab('mk')">① Mann-Kendall</div>
+  <div class="tab" onclick="showTab('jp')">② Joinpoint</div>
+  <div class="tab" onclick="showTab('cp')">③ Change Point</div>
+  <div class="tab" onclick="showTab('ar')">④ AR(1) Forecast</div>
+</div>
+
+<!-- ① Mann-Kendall -->
+<div id="panel-mk" class="panel active">
+  <div class="two-col">
+    <div class="chart-wrap">
+      <h2>%MDR Over Time — Observed vs Sen's Slope Line</h2>
+      <canvas id="mkChart"></canvas>
+      <p class="desc">Points = observed %MDR. Orange dashed line = Sen's Slope trend line (+1.35%/yr). Shaded band = uncertainty region.</p>
+    </div>
+    <div class="chart-wrap">
+      <h2>Mann-Kendall Test Results</h2>
+      <table class="stat-table">
+        <thead><tr><th>Metric</th><th>Original MK</th><th>Hamed-Rao</th><th>Yue-Wang</th></tr></thead>
+        <tbody>
+          <tr><td>Trend</td><td>No trend</td><td>No trend</td><td>No trend</td></tr>
+          <tr><td>Tau (τ)</td><td>0.3571</td><td>0.3571</td><td>0.3571</td></tr>
+          <tr><td>p-value</td><td><span class="badge warn">0.2655</span></td><td><span class="badge warn">0.2655</span></td><td><span class="badge warn">0.0579</span></td></tr>
+          <tr><td>Significant?</td><td><span class="badge ok">No</span></td><td><span class="badge ok">No</span></td><td><span class="badge warn">Borderline</span></td></tr>
+          <tr><td>Sen's Slope</td><td colspan="3">+1.3534 %/year</td></tr>
+          <tr><td>Intercept</td><td colspan="3">68.10%</td></tr>
+        </tbody>
+      </table>
+      <div class="interp-box" style="--accent:#5BAD6F">
+        <strong>Interpretation:</strong> No statistically significant monotonic trend (p=0.27). 
+        With only n=8 data points the test has low power. The positive τ=+0.36 is consistent 
+        with a general upward tendency. Yue-Wang (p=0.058) corrects for autocorrelation and 
+        suggests the trend signal may be real but cannot be confirmed with this sample size.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ② Joinpoint -->
+<div id="panel-jp" class="panel">
+  <div class="two-col">
+    <div class="chart-wrap">
+      <h2>Joinpoint Regression — V-Shape at 2019</h2>
+      <canvas id="jpChart"></canvas>
+      <p class="desc">Best joinpoint at 2019 (R²=0.90). Blue = observed, red = fitted piecewise line. Two clearly distinct phases.</p>
+    </div>
+    <div class="chart-wrap">
+      <h2>Segment Summary</h2>
+      <table class="stat-table">
+        <thead><tr><th>Parameter</th><th>Segment 1</th><th>Segment 2</th></tr></thead>
+        <tbody>
+          <tr><td>Period</td><td>2017–2019</td><td>2019–2024</td></tr>
+          <tr><td>Slope</td><td style="color:#C94F6D">−10.741 %/yr</td><td style="color:#5BAD6F">+3.490 %/yr</td></tr>
+          <tr><td>p-value (slope)</td><td><span class="badge warn">0.0546</span></td><td><span class="badge sig">0.0058</span></td></tr>
+          <tr><td>Direction</td><td>↓ Decreasing</td><td>↑ Increasing</td></tr>
+          <tr><td>Combined R²</td><td colspan="2">0.9033</td></tr>
+          <tr><td>Joinpoint year</td><td colspan="2"><strong>2019</strong></td></tr>
+        </tbody>
+      </table>
+      <div class="interp-box" style="--accent:#E8734A">
+        <strong>Interpretation:</strong> Clear V-shape. Phase 1 (2017→2019): sharp decline 
+        −10.7%/yr (borderline p=0.055). Phase 2 (2019→2024): statistically significant recovery 
+        +3.5%/yr (p=0.006). The 2019 nadir at 60% MDR may reflect changes in antibiotic prescribing, 
+        case-mix, or testing coverage. R²=0.90 indicates an excellent fit.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ③ Change Point -->
+<div id="panel-cp" class="panel">
+  <div class="two-col">
+    <div class="chart-wrap">
+      <h2>Structural Break Detection — 2021</h2>
+      <canvas id="cpChart"></canvas>
+      <p class="desc">Blue = observed %MDR. Vertical dashed line = structural breakpoint at 2021 (BinSeg + PELT-L2). Two distinct distributional regimes.</p>
+    </div>
+    <div class="chart-wrap">
+      <h2>Algorithm Comparison</h2>
+      <table class="stat-table">
+        <thead><tr><th>Method</th><th>Result</th><th>Change year</th></tr></thead>
+        <tbody>
+          <tr><td>BinSeg (L2)</td><td>1 breakpoint</td><td><strong style="color:#4F86C6">2021</strong></td></tr>
+          <tr><td>PELT (L2)</td><td>1 breakpoint</td><td><strong style="color:#4F86C6">2021</strong></td></tr>
+          <tr><td>PELT (RBF)</td><td><span class="badge ok">No breakpoint</span></td><td>—</td></tr>
+        </tbody>
+      </table>
+      <div class="interp-box" style="--accent:#4F86C6">
+        <strong>Joinpoint vs. Change Point:</strong> The joinpoint (2019) detects where the 
+        <em>slope changes</em>; the change point (2021) detects where the 
+        <em>distributional level shifts</em>. The 2021 breakpoint marks the consolidation of 
+        the rising trajectory after the 2019 nadir. PELT-RBF finds no break due to its 
+        heavier penalty — appropriate caution given n=8.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ④ AR(1) -->
+<div id="panel-ar" class="panel">
+  <div class="two-col">
+    <div class="chart-wrap">
+      <h2>AR(1) Model — Historical Fit &amp; 3-Year Forecast</h2>
+      <canvas id="arChart"></canvas>
+      <p class="desc">Blue = observed, orange = AR(1) fitted, red = forecasts with 95% bootstrap confidence band (5,000 iterations).</p>
+    </div>
+    <div class="chart-wrap">
+      <h2>Model Parameters &amp; Forecasts</h2>
+      <table class="stat-table">
+        <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+        <tbody>
+          <tr><td>Constant (μ)</td><td>55.383</td></tr>
+          <tr><td>φ₁ (AR coefficient)</td><td>0.2302</td></tr>
+          <tr><td>Long-run mean</td><td>72.1%</td></tr>
+          <tr><td>σ (innovations)</td><td>5.726</td></tr>
+          <tr><td>AIC</td><td>50.30</td></tr>
+        </tbody>
+      </table>
+      <table class="stat-table" style="margin-top:16px">
+        <thead><tr><th>Year</th><th>Forecast</th><th>CI Low 95%</th><th>CI High 95%</th></tr></thead>
+        <tbody>
+          <tr><td><strong>2025</strong></td><td style="color:#C94F6D;font-weight:700">74.05%</td><td>63.87%</td><td>77.42%</td></tr>
+          <tr><td><strong>2026</strong></td><td style="color:#C94F6D;font-weight:700">72.43%</td><td>65.33%</td><td>76.28%</td></tr>
+          <tr><td><strong>2027</strong></td><td style="color:#C94F6D;font-weight:700">72.06%</td><td>65.77%</td><td>76.13%</td></tr>
+        </tbody>
+      </table>
+      <div class="interp-box" style="--accent:#C94F6D">
+        <strong>Interpretation:</strong> φ₁=0.23 → weak positive autocorrelation (stationary). 
+        Long-run mean ≈ 72.1%. The model predicts slow convergence toward this level with 
+        wide 95% CIs (~13–14pp), reflecting genuine uncertainty from a short series. 
+        Forecasts should be interpreted cautiously.
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const years=[2017,2018,2019,2020,2021,2022,2023,2024];
+const obs=[81.48,72.34,60.0,69.64,72.5,73.17,75.0,81.08];
+const jp=[74.3,63.6,52.9,56.4,59.9,63.4,66.9,70.4]; // approx fitted joinpoint
+const ar_fitted=[null,74.2,71.6,68.8,71.0,71.7,71.8,72.3];
+const jp_real=[81.48,70.74,60.0,63.49,66.99,70.49,74.0,77.49];
+// Recomputed joinpoint segments:
+// seg1: slope=-10.741, intercept=81.48+0 (x=0 is 2017)
+// y=81.48 - 10.741*(yr-2017) for yr<=2019
+// seg2: slope=3.490, y(2019)=81.48-10.741*2=60.0 → intercept at x=2: 60-3.49*0=60
+// y=60+3.490*(yr-2019) for yr>=2019
+const jp_seg=years.map(yr=>yr<=2019?81.48-10.741*(yr-2017):60+3.490*(yr-2019));
+const grad=(ctx,c1,c2)=>{const g=ctx.createLinearGradient(0,0,0,300);g.addColorStop(0,c1);g.addColorStop(1,c2);return g};
+
+const sensLine=years.map(yr=>68.10+1.3534*(yr-2017));
+
+const cfg={responsive:true,plugins:{legend:{labels:{color:"#94a3b8",font:{size:11}}},tooltip:{backgroundColor:"#1e293b",titleColor:"#c7d7f0",bodyColor:"#94a3b8"}},scales:{x:{ticks:{color:"#64748b"},grid:{color:"#1e293b"}},y:{ticks:{color:"#64748b",callback:v=>v+"%"},grid:{color:"#1e293b"},min:50,max:95}}};
+
+// ① MK Chart
+const mkCtx=document.getElementById("mkChart").getContext("2d");
+new Chart(mkCtx,{type:"line",data:{labels:years,datasets:[
+  {label:"Observed %MDR",data:obs,borderColor:"#4F86C6",backgroundColor:"rgba(79,134,198,.15)",
+   tension:.3,pointRadius:6,pointBackgroundColor:"#4F86C6",fill:true},
+  {label:"Sen's Slope Line",data:sensLine,borderColor:"#E8734A",borderDash:[6,4],
+   borderWidth:2,pointRadius:0,fill:false},
+]},options:{...cfg}});
+
+// ② JP Chart
+const jpCtx=document.getElementById("jpChart").getContext("2d");
+new Chart(jpCtx,{type:"line",data:{labels:years,datasets:[
+  {label:"Observed %MDR",data:obs,borderColor:"#4F86C6",backgroundColor:"rgba(79,134,198,.1)",
+   tension:.3,pointRadius:6,pointBackgroundColor:"#4F86C6",fill:true},
+  {label:"Joinpoint Fitted",data:jp_seg,borderColor:"#C94F6D",borderWidth:2.5,
+   pointRadius:0,fill:false},
+]},options:{...cfg,plugins:{...cfg.plugins,annotation:{annotations:{vline:{type:"line",xMin:2,xMax:2,borderColor:"rgba(232,115,74,.6)",borderWidth:2,borderDash:[4,4]}}}}}});
+
+// ③ CP Chart
+const cpCtx=document.getElementById("cpChart").getContext("2d");
+const cpLabels=[...years];
+const segA=obs.map((v,i)=>i<4?v:null);
+const segB=obs.map((v,i)=>i>=4?v:null);
+new Chart(cpCtx,{type:"line",data:{labels:cpLabels,datasets:[
+  {label:"Before breakpoint (2017–2020)",data:segA,borderColor:"#4F86C6",backgroundColor:"rgba(79,134,198,.12)",
+   tension:.3,pointRadius:6,pointBackgroundColor:"#4F86C6",fill:true,spanGaps:false},
+  {label:"After breakpoint (2021–2024)",data:segB,borderColor:"#5BAD6F",backgroundColor:"rgba(91,173,111,.12)",
+   tension:.3,pointRadius:6,pointBackgroundColor:"#5BAD6F",fill:true,spanGaps:false},
+]},options:{...cfg}});
+
+// ④ AR Chart
+const allLabels=[...years,2025,2026,2027];
+const obsExt=[...obs,null,null,null];
+const arFitted=[null,74.2,71.6,68.8,71.0,71.7,71.8,72.3,null,null,null];
+const forecasts=[null,null,null,null,null,null,null,null,74.05,72.43,72.06];
+const ciHi=[null,null,null,null,null,null,null,null,77.42,76.28,76.13];
+const ciLo=[null,null,null,null,null,null,null,null,63.87,65.33,65.77];
+const arCtx=document.getElementById("arChart").getContext("2d");
+new Chart(arCtx,{type:"line",data:{labels:allLabels,datasets:[
+  {label:"Observed %MDR",data:obsExt,borderColor:"#4F86C6",backgroundColor:"rgba(79,134,198,.1)",
+   tension:.3,pointRadius:5,pointBackgroundColor:"#4F86C6",fill:true},
+  {label:"AR(1) Fitted",data:arFitted,borderColor:"#E8734A",borderDash:[5,3],
+   borderWidth:2,pointRadius:0,fill:false},
+  {label:"Forecast",data:forecasts,borderColor:"#C94F6D",borderWidth:2.5,
+   pointRadius:6,pointBackgroundColor:"#C94F6D",fill:false},
+  {label:"95% CI Upper",data:ciHi,borderColor:"rgba(201,79,109,.3)",borderDash:[3,3],
+   borderWidth:1,pointRadius:0,fill:"+1",backgroundColor:"rgba(201,79,109,.12)"},
+  {label:"95% CI Lower",data:ciLo,borderColor:"rgba(201,79,109,.3)",borderDash:[3,3],
+   borderWidth:1,pointRadius:0,fill:false},
+]},options:{...cfg,scales:{...cfg.scales,y:{...cfg.scales.y,min:55,max:90}}}});
+
+function showTab(id){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  event.target.classList.add('active');
+}
+</script>
+</body>
+</html>
